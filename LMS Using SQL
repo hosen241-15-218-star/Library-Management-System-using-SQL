@@ -1,0 +1,1040 @@
+											-- =====================================
+											-- LIBRARY MANAGEMENT SYSTEM (SQL ONLY)
+											-- =====================================
+
+DROP DATABASE IF EXISTS library_management_system;
+CREATE DATABASE library_management_system;
+USE library_management_system;
+
+				-- =====================================================
+				-- 1. TABLES
+				-- =====================================================
+
+-- ---------------------------
+-- STUDENTS TABLE
+-- Manual registration:
+-- student_code + full_name + password
+-- ---------------------------
+CREATE TABLE students (
+    student_id        BIGINT PRIMARY KEY AUTO_INCREMENT,
+    student_code      VARCHAR(20) NOT NULL UNIQUE,   -- varsity ID
+    full_name         VARCHAR(100) NOT NULL,
+    password_hash     VARCHAR(255) NOT NULL,
+    department        VARCHAR(100),
+    batch_no          VARCHAR(20),
+    phone             VARCHAR(20),
+    email             VARCHAR(100),
+    is_active         TINYINT NOT NULL DEFAULT 1,
+    created_at        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- ---------------------------
+-- LOGIN / LOGOUT SESSIONS
+-- ---------------------------
+CREATE TABLE student_sessions (
+    session_id        BIGINT PRIMARY KEY AUTO_INCREMENT,
+    student_id        BIGINT NOT NULL,
+    login_time        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    logout_time       DATETIME NULL,
+    session_status    ENUM('LOGGED_IN', 'LOGGED_OUT') NOT NULL DEFAULT 'LOGGED_IN',
+    FOREIGN KEY (student_id)
+		REFERENCES students(student_id)
+        ON DELETE CASCADE
+);
+
+-- ---------------------------
+-- LIBRARY ENTRY / EXIT TABLE
+-- ---------------------------
+CREATE TABLE library_visits (
+    visit_id          BIGINT PRIMARY KEY AUTO_INCREMENT,
+    student_id        BIGINT NOT NULL,
+    entry_time        DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    exit_time         DATETIME NULL,
+    minutes_spent     INT DEFAULT NULL,
+    visit_status      ENUM('INSIDE', 'LEFT') NOT NULL DEFAULT 'INSIDE',
+    FOREIGN KEY (student_id)
+		REFERENCES students(student_id)
+        ON DELETE CASCADE
+);
+
+-- ---------------------------
+-- BOOK CATEGORY TABLE
+-- ---------------------------
+CREATE TABLE book_categories (
+    category_id       BIGINT PRIMARY KEY AUTO_INCREMENT,
+    category_name     VARCHAR(100) NOT NULL UNIQUE
+);
+
+-- ---------------------------
+-- BOOKS TABLE
+-- serial_no = unique physical serial number
+-- ---------------------------
+CREATE TABLE books (
+    book_id               BIGINT PRIMARY KEY AUTO_INCREMENT,
+    serial_no             VARCHAR(50) NOT NULL UNIQUE,
+    isbn                  VARCHAR(30),
+    title                 VARCHAR(200) NOT NULL,
+    author_name           VARCHAR(150) NOT NULL,
+    publisher_name        VARCHAR(150),
+    publish_year          INT,
+    category_id           BIGINT,
+    shelf_no              VARCHAR(50),
+    total_copies          INT NOT NULL DEFAULT 1,
+    available_copies      INT NOT NULL DEFAULT 1,
+    status                ENUM('AVAILABLE', 'NOT_AVAILABLE') NOT NULL DEFAULT 'AVAILABLE',
+    created_at            DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    FOREIGN KEY (category_id) 
+		REFERENCES book_categories(category_id)
+        ON DELETE CASCADE,
+    CHECK (total_copies >= 0),
+    CHECK (available_copies >= 0),
+    CHECK (available_copies <= total_copies)
+);
+
+-- ---------------------------
+-- BOOK TRANSACTIONS
+-- check out / check in history
+-- ---------------------------
+CREATE TABLE book_transactions (
+    transaction_id        BIGINT PRIMARY KEY AUTO_INCREMENT,
+    student_id            BIGINT NOT NULL,
+    book_id               BIGINT NOT NULL,
+    checkout_time         DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    due_date              DATE NOT NULL,
+    checkin_time          DATETIME NULL,
+    transaction_status    ENUM('CHECKED_OUT', 'RETURNED') NOT NULL DEFAULT 'CHECKED_OUT',
+    fine_amount           DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+    FOREIGN KEY (student_id)
+		REFERENCES students(student_id)
+        ON DELETE CASCADE,
+    FOREIGN KEY (book_id)
+		REFERENCES books(book_id)
+        ON DELETE CASCADE
+);
+
+-- =====================================================
+-- INDEXES (for performance)
+-- =====================================================
+CREATE INDEX idx_serial_no ON books(serial_no);
+CREATE INDEX idx_book_id ON book_transactions(book_id);
+CREATE INDEX idx_student_id_bt ON book_transactions(student_id);
+CREATE INDEX idx_lv_student_id ON library_visits(student_id);
+CREATE INDEX idx_sessions_student_id ON student_sessions(student_id);
+
+				-- =====================================================
+				-- 2. MASTER DATA
+				-- =====================================================
+
+-- ---------------------------
+-- BOOK CATEGORIES (15)
+-- ---------------------------
+INSERT INTO book_categories (category_name) VALUES
+('Database'),('Programming'),('Networking'),('Mathematics'),('Artificial Intelligence'),
+('Physics'),('Chemistry'),('History'),('Economics'),('Data Science'),
+('English'),('Bangla'),('Engineering Drawing'),('Psychology'),('Sociology');
+
+-- ---------------------------
+-- BOOKS (20 rows)
+-- ---------------------------
+INSERT INTO books (serial_no, isbn, title, author_name, publisher_name, publish_year, category_id, shelf_no, total_copies, available_copies, status)
+VALUES
+('DB-001','9781111111111','Database System Concepts','Abraham Silberschatz','McGraw Hill',2019,1,'S-01',5,3,'AVAILABLE'),
+('DB-002','9782222222222','Learning SQL','Alan Beaulieu','OReilly',2020,1,'S-01',3,0,'NOT_AVAILABLE'),
+('PR-001','9783333333333','Java Programming','Herbert Schildt','Oracle Press',2018,2,'S-02',4,4,'AVAILABLE'),
+('PR-002','9783333333334','Python Basics','Guido van Rossum','OReilly',2021,2,'S-02',5,1,'AVAILABLE'),
+('AI-001','9784444444444','Introduction to AI','Stuart Russell','Pearson',2021,5,'S-03',2,2,'AVAILABLE'),
+('AI-002','9784444444445','Deep Learning','Ian Goodfellow','MIT Press',2022,5,'S-03',3,0,'NOT_AVAILABLE'),
+('NT-001','9785555555555','Networking Basics','Andrew Tanenbaum','Pearson',2017,3,'S-04',4,3,'AVAILABLE'),
+('NT-002','9785555555556','Advanced Networking','Douglas Comer','McGraw Hill',2020,3,'S-04',2,2,'AVAILABLE'),
+('MTH-001','9786666666666','Linear Algebra','Gilbert Strang','Wellesley',2016,4,'S-05',3,1,'AVAILABLE'),
+('MTH-002','9786666666667','Calculus','James Stewart','Cengage',2015,4,'S-05',5,4,'AVAILABLE'),
+('PHY-001','9787777777777','Physics I','David Halliday','Wiley',2014,6,'S-06',2,0,'NOT_AVAILABLE'),
+('CHE-001','9788888888888','Chemistry I','Peter Atkins','Oxford',2013,7,'S-07',3,3,'AVAILABLE'),
+('HIS-001','9789999999999','World History','Howard Zinn','Penguin',2012,8,'S-08',2,2,'AVAILABLE'),
+('ECO-001','9781010101010','Microeconomics','Paul Krugman','Macmillan',2011,9,'S-09',3,1,'AVAILABLE'),
+('DS-001','9781111111120','Data Science','Joel Grus','OReilly',2021,10,'S-10',4,2,'AVAILABLE'),
+('ENG-001','9781212121212','English Grammar','Raymond Murphy','Cambridge',2015,11,'S-11',3,3,'AVAILABLE'),
+('BGL-001','9781313131313','Bangla Literature','Rabindranath Tagore','Ananda',2010,12,'S-12',2,2,'AVAILABLE'),
+('PSY-001','9781414141414','Introduction to Psychology','Philip Zimbardo','Pearson',2019,14,'S-13',5,5,'AVAILABLE'),
+('SOC-001','9781515151515','Sociology Basics','Anthony Giddens','Polity',2020,15,'S-14',4,0,'NOT_AVAILABLE'),
+('ENG-002','9781616161616','English Literature','William Shakespeare','Penguin',2017,11,'S-11',3,2,'AVAILABLE');
+
+-- ---------------------------
+-- STUDENTS (20 rows)
+-- ---------------------------
+INSERT INTO students (student_code, full_name, password_hash, department, batch_no, phone, email, is_active)
+VALUES
+('241-15-001','Rahim Uddin',SHA2('1234',256),'CSE','41','01700000001','rahim1@mail.com',1),
+('241-15-002','Karim Ali',SHA2('1234',256),'EEE','42','01700000002','karim2@mail.com',1),
+('241-15-003','Sabbir Hossain',SHA2('1234',256),'ME','41','01700000003','sabbir3@mail.com',0),
+('241-15-004','Tanvir Hasan',SHA2('1234',256),'CSE','42','01700000004','tanvir4@mail.com',1),
+('241-15-005','Nayeem Islam',SHA2('1234',256),'BBA','41','01700000005','nayeem5@mail.com',1),
+('241-15-006','Arif Khan',SHA2('1234',256),'EEE','43','01700000006','arif6@mail.com',1),
+('241-15-007','Hasib Mahmud',SHA2('1234',256),'CSE','41','01700000007','hasib7@mail.com',0),
+('241-15-008','Rafi Ahmed',SHA2('1234',256),'ME','42','01700000008','rafi8@mail.com',1),
+('241-15-009','Siam Rahman',SHA2('1234',256),'CSE','43','01700000009','siam9@mail.com',1),
+('241-15-010','Mehedi Hasan',SHA2('1234',256),'BBA','41','01700000010','mehedi10@mail.com',1),
+('241-15-011','Shakib Al Hasan',SHA2('1234',256),'CSE','42','01700000011','shakib11@mail.com',1),
+('241-15-012','Imran Hossain',SHA2('1234',256),'EEE','41','01700000012','imran12@mail.com',1),
+('241-15-013','Fahim Ahmed',SHA2('1234',256),'ME','42','01700000013','fahim13@mail.com',0),
+('241-15-014','Jahid Islam',SHA2('1234',256),'CSE','41','01700000014','jahid14@mail.com',1),
+('241-15-015','Rakib Hasan',SHA2('1234',256),'BBA','42','01700000015','rakib15@mail.com',1),
+('241-15-016','Noman Ali',SHA2('1234',256),'EEE','41','01700000016','noman16@mail.com',1),
+('241-15-017','Saif Rahman',SHA2('1234',256),'CSE','43','01700000017','saif17@mail.com',0),
+('241-15-018','Rasel Mia',SHA2('1234',256),'ME','42','01700000018','rasel18@mail.com',1),
+('241-15-019','Sohan Ahmed',SHA2('1234',256),'CSE','41','01700000019','sohan19@mail.com',1),
+('241-15-020','Mahin Islam',SHA2('1234',256),'BBA','42','01700000020','mahin20@mail.com',0);
+
+-- ---------------------------
+-- STUDENT SESSIONS (20 rows)
+-- ---------------------------
+INSERT INTO student_sessions (student_id, session_status)
+VALUES
+(1,'LOGGED_IN'),(2,'LOGGED_OUT'),(3,'LOGGED_OUT'),(4,'LOGGED_IN'),
+(5,'LOGGED_OUT'),(6,'LOGGED_IN'),(7,'LOGGED_OUT'),(8,'LOGGED_IN'),
+(9,'LOGGED_OUT'),(10,'LOGGED_IN'),(11,'LOGGED_OUT'),(12,'LOGGED_IN'),
+(13,'LOGGED_OUT'),(14,'LOGGED_IN'),(15,'LOGGED_OUT'),(16,'LOGGED_IN'),
+(17,'LOGGED_OUT'),(18,'LOGGED_IN'),(19,'LOGGED_OUT'),(20,'LOGGED_IN');
+
+-- ---------------------------
+-- LIBRARY VISITS (20 rows)
+-- ---------------------------
+INSERT INTO library_visits (student_id, entry_time, exit_time, minutes_spent, visit_status)
+VALUES
+(1,NOW()-INTERVAL 2 DAY,NOW()-INTERVAL 2 DAY + INTERVAL 60 MINUTE,60,'LEFT'),
+(2,NOW()-INTERVAL 1 DAY,NOW()-INTERVAL 1 DAY + INTERVAL 45 MINUTE,45,'LEFT'),
+(3,NOW(),NULL,NULL,'INSIDE'),
+(4,NOW()-INTERVAL 3 DAY,NOW()-INTERVAL 3 DAY + INTERVAL 120 MINUTE,120,'LEFT'),
+(5,NOW()-INTERVAL 1 HOUR,NULL,NULL,'INSIDE'),
+(6,NOW()-INTERVAL 2 HOUR,NULL,NULL,'INSIDE'),
+(7,NOW()-INTERVAL 5 DAY,NOW()-INTERVAL 5 DAY + INTERVAL 30 MINUTE,30,'LEFT'),
+(8,NOW(),NULL,NULL,'INSIDE'),
+(9,NOW()-INTERVAL 1 DAY,NOW()-INTERVAL 1 DAY + INTERVAL 60 MINUTE,60,'LEFT'),
+(10,NOW()-INTERVAL 6 HOUR,NULL,NULL,'INSIDE'),
+(11,NOW()-INTERVAL 2 DAY,NOW()-INTERVAL 2 DAY + INTERVAL 50 MINUTE,50,'LEFT'),
+(12,NOW()-INTERVAL 1 HOUR,NULL,NULL,'INSIDE'),
+(13,NOW()-INTERVAL 4 DAY,NOW()-INTERVAL 4 DAY + INTERVAL 70 MINUTE,70,'LEFT'),
+(14,NOW()-INTERVAL 30 MINUTE,NULL,NULL,'INSIDE'),
+(15,NOW()-INTERVAL 3 HOUR,NULL,NULL,'INSIDE'),
+(16,NOW()-INTERVAL 2 DAY,NOW()-INTERVAL 2 DAY + INTERVAL 40 MINUTE,40,'LEFT'),
+(17,NOW()-INTERVAL 5 HOUR,NULL,NULL,'INSIDE'),
+(18,NOW()-INTERVAL 7 DAY,NOW()-INTERVAL 7 DAY + INTERVAL 90 MINUTE,90,'LEFT'),
+(19,NOW()-INTERVAL 6 DAY,NOW()-INTERVAL 6 DAY + INTERVAL 100 MINUTE,100,'LEFT'),
+(20,NOW()-INTERVAL 1 DAY,NULL,NULL,'INSIDE');
+
+-- ---------------------------
+-- BOOK TRANSACTIONS (20 rows)
+-- ---------------------------
+INSERT INTO book_transactions (student_id, book_id, checkout_time, due_date, transaction_status, fine_amount)
+VALUES
+(1,1,NOW()-INTERVAL 7 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',0.00),
+(2,2,NOW()-INTERVAL 5 DAY,CURDATE()+INTERVAL 2 DAY,'CHECKED_OUT',0.00),
+(3,3,NOW()-INTERVAL 10 DAY,CURDATE()-INTERVAL 2 DAY,'RETURNED',5.00),
+(4,4,NOW()-INTERVAL 3 DAY,CURDATE()+INTERVAL 4 DAY,'CHECKED_OUT',0.00),
+(5,5,NOW()-INTERVAL 6 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',5.00),
+(6,6,NOW()-INTERVAL 2 DAY,CURDATE()+INTERVAL 5 DAY,'CHECKED_OUT',0.00),
+(7,7,NOW()-INTERVAL 8 DAY,CURDATE()-INTERVAL 2 DAY,'RETURNED',10.00),
+(8,8,NOW()-INTERVAL 1 DAY,CURDATE()+INTERVAL 6 DAY,'CHECKED_OUT',0.00),
+(9,9,NOW()-INTERVAL 12 DAY,CURDATE()-INTERVAL 3 DAY,'RETURNED',15.00),
+(10,10,NOW()-INTERVAL 4 DAY,CURDATE()+INTERVAL 3 DAY,'CHECKED_OUT',0.00),
+(11,11,NOW()-INTERVAL 9 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',5.00),
+(12,12,NOW()-INTERVAL 3 DAY,CURDATE()+INTERVAL 2 DAY,'CHECKED_OUT',0.00),
+(13,13,NOW()-INTERVAL 7 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',0.00),
+(14,14,NOW()-INTERVAL 2 DAY,CURDATE()+INTERVAL 4 DAY,'CHECKED_OUT',0.00),
+(15,15,NOW()-INTERVAL 5 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',5.00),
+(16,16,NOW()-INTERVAL 3 DAY,CURDATE()+INTERVAL 3 DAY,'CHECKED_OUT',0.00),
+(17,17,NOW()-INTERVAL 6 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',0.00),
+(18,18,NOW()-INTERVAL 2 DAY,CURDATE()+INTERVAL 5 DAY,'CHECKED_OUT',0.00),
+(19,19,NOW()-INTERVAL 4 DAY,CURDATE()-INTERVAL 1 DAY,'RETURNED',5.00),
+(20,20,NOW()-INTERVAL 1 DAY,CURDATE()+INTERVAL 3 DAY,'CHECKED_OUT',0.00);
+
+
+				-- =====================================================
+				-- 3. TRIGGERS
+				-- =====================================================
+
+DELIMITER $$
+
+DROP TRIGGER IF EXISTS trg_library_visits_before_update $$
+CREATE TRIGGER trg_library_visits_before_update
+BEFORE UPDATE ON library_visits
+FOR EACH ROW
+BEGIN
+    IF NEW.exit_time IS NOT NULL AND OLD.exit_time IS NULL THEN
+        SET NEW.minutes_spent = TIMESTAMPDIFF(MINUTE, NEW.entry_time, NEW.exit_time);
+        SET NEW.visit_status = 'LEFT';
+    END IF;
+END $$
+
+DELIMITER ;
+				
+				-- =====================================================
+				-- 4. STORED PROCEDURES
+				-- =====================================================
+
+DELIMITER $$
+
+-- -----------------------------------------------------
+-- REGISTER STUDENT
+-- Manual registration with ID + name + password
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_register_student $$
+CREATE PROCEDURE sp_register_student(
+    IN p_student_code VARCHAR(20),
+    IN p_full_name VARCHAR(100),
+    IN p_password VARCHAR(100)
+)
+BEGIN
+    DECLARE v_exists INT DEFAULT 0;
+
+    SELECT COUNT(*) INTO v_exists
+    FROM students
+    WHERE student_code = p_student_code;
+
+    IF v_exists > 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'This student ID is already registered.';
+    ELSE
+        INSERT INTO students (
+            student_code,
+            full_name,
+            password_hash
+        )
+        VALUES (
+            p_student_code,
+            p_full_name,
+            SHA2(p_password, 256)
+        );
+
+        SELECT 'Student registration successful.' AS message;
+    END IF;
+END $$
+
+-- -----------------------------------------------------
+-- LOGIN
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_student_login $$
+CREATE PROCEDURE sp_student_login(
+    IN p_student_code VARCHAR(20),
+    IN p_password VARCHAR(100)
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+    DECLARE v_exists INT DEFAULT 0;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+      AND password_hash = SHA2(p_password, 256)
+      AND is_active = 1
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Invalid student ID or password.';
+    ELSE
+        SELECT COUNT(*)
+        INTO v_exists
+        FROM student_sessions
+        WHERE student_id = v_student_id
+          AND session_status = 'LOGGED_IN';
+
+        IF v_exists > 0 THEN
+            SIGNAL SQLSTATE '45000'
+            SET MESSAGE_TEXT = 'Student already logged in.';
+        ELSE
+            INSERT INTO student_sessions (student_id)
+            VALUES (v_student_id);
+
+            SELECT 'Login successful.' AS message, v_student_id AS student_id;
+        END IF;
+    END IF;
+END $$
+
+-- -----------------------------------------------------
+-- LOGOUT
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_student_logout $$
+CREATE PROCEDURE sp_student_logout(
+    IN p_student_code VARCHAR(20)
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+    DECLARE v_session_id BIGINT DEFAULT NULL;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student not found.';
+    END IF;
+
+    SELECT session_id
+    INTO v_session_id
+    FROM student_sessions
+    WHERE student_id = v_student_id
+      AND session_status = 'LOGGED_IN'
+    ORDER BY session_id DESC
+    LIMIT 1;
+
+    IF v_session_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student is not currently logged in.';
+    ELSE
+        UPDATE student_sessions
+        SET logout_time = CURRENT_TIMESTAMP,
+            session_status = 'LOGGED_OUT'
+        WHERE session_id = v_session_id;
+
+        SELECT 'Logout successful.' AS message;
+    END IF;
+END $$
+
+-- -----------------------------------------------------
+-- LIBRARY ENTRY
+-- Student must login first
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_library_entry $$
+CREATE PROCEDURE sp_library_entry(
+    IN p_student_code VARCHAR(20)
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+    DECLARE v_logged_in_count INT DEFAULT 0;
+    DECLARE v_inside_count INT DEFAULT 0;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student not found.';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_logged_in_count
+    FROM student_sessions
+    WHERE student_id = v_student_id
+      AND session_status = 'LOGGED_IN';
+
+    IF v_logged_in_count = 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Please login first.';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_inside_count
+    FROM library_visits
+    WHERE student_id = v_student_id
+      AND visit_status = 'INSIDE';
+
+    IF v_inside_count > 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student is already inside the library.';
+    ELSE
+        INSERT INTO library_visits (student_id)
+        VALUES (v_student_id);
+
+        SELECT 'Library entry recorded successfully.' AS message;
+    END IF;
+END $$
+
+-- -----------------------------------------------------
+-- LIBRARY EXIT
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_library_exit $$
+CREATE PROCEDURE sp_library_exit(
+    IN p_student_code VARCHAR(20)
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+    DECLARE v_visit_id BIGINT DEFAULT NULL;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student not found.';
+    END IF;
+
+    SELECT visit_id
+    INTO v_visit_id
+    FROM library_visits
+    WHERE student_id = v_student_id
+      AND visit_status = 'INSIDE'
+    ORDER BY visit_id DESC
+    LIMIT 1;
+
+    IF v_visit_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'No active library visit found.';
+    ELSE
+        UPDATE library_visits
+        SET exit_time = CURRENT_TIMESTAMP
+        WHERE visit_id = v_visit_id;
+
+        SELECT 'Library exit recorded successfully.' AS message;
+    END IF;
+END $$
+
+-- -----------------------------------------------------
+-- ADD NEW BOOK
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_add_book $$
+CREATE PROCEDURE sp_add_book(
+    IN p_serial_no VARCHAR(50),
+    IN p_isbn VARCHAR(30),
+    IN p_title VARCHAR(200),
+    IN p_author_name VARCHAR(150),
+    IN p_publisher_name VARCHAR(150),
+    IN p_publish_year INT,
+    IN p_category_id BIGINT,
+    IN p_shelf_no VARCHAR(50),
+    IN p_total_copies INT
+)
+BEGIN
+    DECLARE v_exists INT DEFAULT 0;
+
+    SELECT COUNT(*) INTO v_exists
+    FROM books
+    WHERE serial_no = p_serial_no;
+
+    IF v_exists > 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Book serial number already exists.';
+    ELSE
+        INSERT INTO books (
+            serial_no, isbn, title, author_name, publisher_name, publish_year,
+            category_id, shelf_no, total_copies, available_copies, status
+        )
+        VALUES (
+            p_serial_no, p_isbn, p_title, p_author_name, p_publisher_name, p_publish_year,
+            p_category_id, p_shelf_no, p_total_copies, p_total_copies, 'AVAILABLE'
+        );
+
+        SELECT 'Book added successfully.' AS message;
+    END IF;
+END $$
+
+-- -----------------------------------------------------
+-- BOOK CHECKOUT
+-- Each student can borrow max 3 books at a time
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_book_checkout $$
+CREATE PROCEDURE sp_book_checkout(
+    IN p_student_code VARCHAR(20),
+    IN p_serial_no VARCHAR(50),
+    IN p_due_date DATE
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+    DECLARE v_book_id BIGINT DEFAULT NULL;
+    DECLARE v_available_copies INT DEFAULT 0;
+    DECLARE v_current_borrowed INT DEFAULT 0;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student not found.';
+    END IF;
+
+    SELECT book_id, available_copies
+    INTO v_book_id, v_available_copies
+    FROM books
+    WHERE serial_no = p_serial_no
+    LIMIT 1;
+
+    IF v_book_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Book not found.';
+    END IF;
+
+    IF v_available_copies <= 0 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'No available copy for this book.';
+    END IF;
+
+    SELECT COUNT(*)
+    INTO v_current_borrowed
+    FROM book_transactions
+    WHERE student_id = v_student_id
+      AND transaction_status = 'CHECKED_OUT';
+
+    IF v_current_borrowed >= 3 THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'A student cannot borrow more than 3 books at a time.';
+    END IF;
+
+    INSERT INTO book_transactions (
+        student_id, book_id, due_date
+    )
+    VALUES (
+        v_student_id, v_book_id, p_due_date
+    );
+
+    UPDATE books
+    SET available_copies = available_copies - 1,
+        status = CASE
+                    WHEN available_copies - 1 = 0 THEN 'NOT_AVAILABLE'
+                    ELSE 'AVAILABLE'
+                 END
+    WHERE book_id = v_book_id;
+
+    SELECT 'Book checkout successful.' AS message;
+END $$
+
+-- -----------------------------------------------------
+-- BOOK CHECKIN
+-- Fine = 5 per late day
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_book_checkin $$
+CREATE PROCEDURE sp_book_checkin(
+    IN p_student_code VARCHAR(20),
+    IN p_serial_no VARCHAR(50)
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+    DECLARE v_book_id BIGINT DEFAULT NULL;
+    DECLARE v_transaction_id BIGINT DEFAULT NULL;
+    DECLARE v_due_date DATE DEFAULT NULL;
+    DECLARE v_late_days INT DEFAULT 0;
+    DECLARE v_fine DECIMAL(10,2) DEFAULT 0.00;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student not found.';
+    END IF;
+
+    SELECT book_id
+    INTO v_book_id
+    FROM books
+    WHERE serial_no = p_serial_no
+    LIMIT 1;
+
+    IF v_book_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Book not found.';
+    END IF;
+
+    SELECT transaction_id, due_date
+    INTO v_transaction_id, v_due_date
+    FROM book_transactions
+    WHERE student_id = v_student_id
+      AND book_id = v_book_id
+      AND transaction_status = 'CHECKED_OUT'
+    ORDER BY transaction_id DESC
+    LIMIT 1;
+
+    IF v_transaction_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'No active checkout record found for this student and book.';
+    END IF;
+
+    IF CURDATE() > v_due_date THEN
+        SET v_late_days = DATEDIFF(CURDATE(), v_due_date);
+        SET v_fine = v_late_days * 5.00;
+    END IF;
+
+    UPDATE book_transactions
+    SET checkin_time = CURRENT_TIMESTAMP,
+        transaction_status = 'RETURNED',
+        fine_amount = v_fine
+    WHERE transaction_id = v_transaction_id;
+
+    UPDATE books
+    SET available_copies = available_copies + 1,
+        status = 'AVAILABLE'
+    WHERE book_id = v_book_id;
+
+    SELECT 'Book checkin successful.' AS message,
+           v_late_days AS late_days,
+           v_fine AS fine_amount;
+END $$
+
+-- -----------------------------------------------------
+-- STUDENT FULL REPORT
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_student_report $$
+CREATE PROCEDURE sp_student_report(
+    IN p_student_code VARCHAR(20)
+)
+BEGIN
+    DECLARE v_student_id BIGINT DEFAULT NULL;
+
+    SELECT student_id
+    INTO v_student_id
+    FROM students
+    WHERE student_code = p_student_code
+    LIMIT 1;
+
+    IF v_student_id IS NULL THEN
+        SIGNAL SQLSTATE '45000'
+        SET MESSAGE_TEXT = 'Student not found.';
+    END IF;
+
+    SELECT
+        s.student_code,
+        s.full_name,
+        COUNT(DISTINCT lv.visit_id) AS total_library_visits,
+        COALESCE(SUM(lv.minutes_spent), 0) AS total_minutes_in_library,
+        COUNT(DISTINCT bt.transaction_id) AS total_book_transactions,
+        COALESCE(SUM(CASE WHEN bt.transaction_status = 'CHECKED_OUT' THEN 1 ELSE 0 END), 0) AS currently_borrowed_books,
+        COALESCE(SUM(CASE WHEN bt.transaction_status = 'RETURNED' THEN 1 ELSE 0 END), 0) AS total_returned_books,
+        COALESCE(SUM(bt.fine_amount), 0) AS total_fine
+    FROM students s
+    LEFT JOIN library_visits lv ON s.student_id = lv.student_id
+    LEFT JOIN book_transactions bt ON s.student_id = bt.student_id
+    WHERE s.student_id = v_student_id
+    GROUP BY s.student_id, s.student_code, s.full_name;
+END $$
+
+-- -----------------------------------------------------
+-- BOOK REPORT
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_book_report $$
+CREATE PROCEDURE sp_book_report(
+    IN p_serial_no VARCHAR(50)
+)
+BEGIN
+    SELECT
+        b.serial_no,
+        b.title,
+        b.author_name,
+        b.total_copies,
+        b.available_copies,
+        (b.total_copies - b.available_copies) AS issued_copies,
+        COUNT(bt.transaction_id) AS total_issue_history
+    FROM books b
+    LEFT JOIN book_transactions bt ON b.book_id = bt.book_id
+    WHERE b.serial_no = p_serial_no
+    GROUP BY b.book_id, b.serial_no, b.title, b.author_name, b.total_copies, b.available_copies;
+END $$
+
+-- -----------------------------------------------------
+-- SHOW STUDENTS CURRENTLY INSIDE LIBRARY
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_students_currently_inside $$
+CREATE PROCEDURE sp_students_currently_inside()
+BEGIN
+    SELECT
+        s.student_code,
+        s.full_name,
+        lv.entry_time
+    FROM library_visits lv
+    JOIN students s ON s.student_id = lv.student_id
+    WHERE lv.visit_status = 'INSIDE'
+    ORDER BY lv.entry_time DESC;
+END $$
+
+-- -----------------------------------------------------
+-- SHOW CURRENTLY ISSUED BOOKS
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_currently_issued_books $$
+CREATE PROCEDURE sp_currently_issued_books()
+BEGIN
+    SELECT
+        bt.transaction_id,
+        s.student_code,
+        s.full_name,
+        b.serial_no,
+        b.title,
+        bt.checkout_time,
+        bt.due_date
+    FROM book_transactions bt
+    JOIN students s ON s.student_id = bt.student_id
+    JOIN books b ON b.book_id = bt.book_id
+    WHERE bt.transaction_status = 'CHECKED_OUT'
+    ORDER BY bt.checkout_time DESC;
+END $$
+
+-- -----------------------------------------------------
+-- STUDENT VISIT HISTORY
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_student_visit_history $$
+CREATE PROCEDURE sp_student_visit_history(
+    IN p_student_code VARCHAR(20)
+)
+BEGIN
+    SELECT
+        s.student_code,
+        s.full_name,
+        lv.entry_time,
+        lv.exit_time,
+        lv.minutes_spent,
+        lv.visit_status
+    FROM library_visits lv
+    JOIN students s ON s.student_id = lv.student_id
+    WHERE s.student_code = p_student_code
+    ORDER BY lv.visit_id DESC;
+END $$
+
+-- -----------------------------------------------------
+-- STUDENT BOOK HISTORY
+-- -----------------------------------------------------
+DROP PROCEDURE IF EXISTS sp_student_book_history $$
+CREATE PROCEDURE sp_student_book_history(
+    IN p_student_code VARCHAR(20)
+)
+BEGIN
+    SELECT
+        s.student_code,
+        s.full_name,
+        b.serial_no,
+        b.title,
+        bt.checkout_time,
+        bt.due_date,
+        bt.checkin_time,
+        bt.transaction_status,
+        bt.fine_amount
+    FROM book_transactions bt
+    JOIN students s ON s.student_id = bt.student_id
+    JOIN books b ON b.book_id = bt.book_id
+    WHERE s.student_code = p_student_code
+    ORDER BY bt.transaction_id DESC;
+END $$
+
+-- ---------------------------
+-- Top Reader Report Procedure
+-- ---------------------------
+
+DROP PROCEDURE IF EXISTS sp_top_reader_report $$
+CREATE PROCEDURE sp_top_reader_report()
+BEGIN
+    SELECT 
+        student_code, 
+        full_name, 
+        total_book_transactions AS total_books_taken
+    FROM vw_student_summary
+    ORDER BY total_book_transactions DESC;
+END $$
+
+DELIMITER ;
+
+				-- =====================================================
+				-- 5. TRANSACTION EXAMPLE (FOR MARKS)
+				-- =====================================================
+                
+START TRANSACTION;
+
+-- Step 1: Checkout book
+CALL sp_book_checkout('241-15-001', 'DB-001', '2026-04-10');
+-- Step 2: Simulate another operation
+CALL sp_book_checkout('241-15-001', 'PR-001', '2026-04-10');
+
+-- If everything is OK
+COMMIT;
+-- If error happens, use:
+-- ROLLBACK;
+
+				-- =====================================================
+				-- 6. VIEWS
+				-- =====================================================
+
+CREATE OR REPLACE VIEW vw_student_summary AS
+SELECT 
+    s.student_id,
+    s.student_code,
+    s.full_name,
+    (SELECT COUNT(*) FROM library_visits WHERE student_id = s.student_id) AS total_visits,
+    (SELECT COALESCE(SUM(minutes_spent), 0) FROM library_visits WHERE student_id = s.student_id) AS total_minutes_spent,
+    (SELECT COUNT(*) FROM book_transactions WHERE student_id = s.student_id) AS total_book_transactions,
+    (SELECT COUNT(*) FROM book_transactions WHERE student_id = s.student_id AND transaction_status = 'CHECKED_OUT') AS current_borrowed_books,
+    (SELECT COUNT(*) FROM book_transactions WHERE student_id = s.student_id AND transaction_status = 'RETURNED') AS returned_books
+FROM students s;
+
+CREATE OR REPLACE VIEW vw_book_summary AS
+SELECT 
+    b.book_id,
+    b.serial_no,
+    b.title,
+    b.author_name,
+    b.total_copies,
+    b.available_copies,
+    (b.total_copies - b.available_copies) AS issued_copies,
+    COUNT(bt.transaction_id) AS total_history_transactions
+FROM books b
+LEFT JOIN book_transactions bt ON b.book_id = bt.book_id
+GROUP BY b.book_id, b.serial_no, b.title, b.author_name, b.total_copies, b.available_copies;
+
+CREATE OR REPLACE VIEW vw_library_visit_details AS
+SELECT 
+    lv.visit_id,
+    s.student_code,
+    s.full_name,
+    lv.entry_time,
+    lv.exit_time,
+    lv.minutes_spent,
+    lv.visit_status
+FROM library_visits lv
+JOIN students s ON s.student_id = lv.student_id;
+
+CREATE OR REPLACE VIEW vw_book_transaction_details AS
+SELECT 
+    bt.transaction_id,
+    s.student_code,
+    s.full_name,
+    b.serial_no,
+    b.title,
+    bt.checkout_time,
+    bt.due_date,
+    bt.checkin_time,
+    bt.transaction_status,
+    bt.fine_amount
+FROM book_transactions bt
+JOIN students s ON s.student_id = bt.student_id
+JOIN books b ON b.book_id = bt.book_id;
+
+				-- =====================================================
+				-- 7. TEST / RUN COMMANDS
+				-- =====================================================
+
+-- 1. Register student manually
+CALL sp_register_student('241-15-379', 'mehedi', '24115379');
+CALL sp_register_student('241-15-218', 'srabon', '24115218');
+
+-- 2. Login
+CALL sp_student_login('241-15-379', '24115379');
+
+-- 3. Enter library
+CALL sp_library_entry('241-15-379');
+
+-- 4. Checkout book
+CALL sp_book_checkout('241-15-379', 'DB-001', '2026-03-21');
+CALL sp_book_checkout('241-15-218', 'PR-001', '2026-04-10');
+
+-- 5. Exit library
+CALL sp_library_exit('241-15-379');
+
+-- 6. Student report
+CALL sp_student_report('241-15-379');
+CALL sp_student_report('241-15-218');
+
+-- 7. Student visit history
+CALL sp_student_visit_history('241-15-379');
+
+-- 8. Student book history
+CALL sp_student_book_history('241-15-379');
+
+-- 9. Currently issued books
+CALL sp_currently_issued_books();
+
+-- 10. Top reader
+CALL sp_top_reader_report();
+
+-- 11. Checkin book
+CALL sp_book_checkin('241-15-379', 'DB-001');
+
+-- 12. Logout
+CALL sp_student_logout('241-15-379');
+
+-- 13. Reports using views
+SELECT * FROM vw_student_summary;
+SELECT * FROM vw_book_summary;
+SELECT * FROM vw_library_visit_details;
+SELECT * FROM vw_book_transaction_details;
+
+				-- ===========================================================
+				-- 8. REQUIRED QUERIES 
+				-- These queries demonstrate JOIN, GROUP BY, HAVING, SUBQUERY
+				-- ===========================================================
+
+-- 1. Show all students
+SELECT * FROM students;
+
+-- 2. Show all books
+SELECT * FROM books;
+
+-- 3. Students currently inside library
+SELECT s.student_code, s.full_name
+FROM library_visits lv
+JOIN students s ON lv.student_id = s.student_id
+WHERE lv.visit_status = 'INSIDE';
+
+-- 4. Total books taken by each student
+SELECT s.full_name, COUNT(bt.transaction_id) AS total_books
+FROM students s
+LEFT JOIN book_transactions bt ON s.student_id = bt.student_id
+GROUP BY s.full_name;
+
+-- 5. Most borrowed books
+SELECT b.title, COUNT(*) AS total
+FROM book_transactions bt
+JOIN books b ON bt.book_id = b.book_id
+GROUP BY b.title
+ORDER BY total DESC;
+
+-- 6. Students who borrowed more than 2 books
+SELECT s.full_name, COUNT(*) AS total
+FROM book_transactions bt
+JOIN students s ON bt.student_id = s.student_id
+WHERE bt.transaction_status = 'CHECKED_OUT'
+GROUP BY s.full_name
+HAVING total > 2;
+
+-- 7. Books currently not available
+SELECT title, available_copies
+FROM books
+WHERE available_copies = 0;
+
+-- 8. Total fine per student
+SELECT s.full_name, SUM(bt.fine_amount) AS total_fine
+FROM students s
+JOIN book_transactions bt ON s.student_id = bt.student_id
+GROUP BY s.full_name;
+
+-- 9. Average time spent in library per student
+SELECT s.full_name, AVG(lv.minutes_spent) AS avg_time
+FROM students s
+JOIN library_visits lv ON s.student_id = lv.student_id
+GROUP BY s.full_name;
+
+-- 10. Students who never borrowed any book (SUBQUERY)
+SELECT full_name
+FROM students
+WHERE student_id NOT IN (
+    SELECT DISTINCT student_id FROM book_transactions
+);
+-- 11. Most active student (highest visits)
+SELECT s.full_name, COUNT(lv.visit_id) AS visits
+FROM students s
+JOIN library_visits lv ON s.student_id = lv.student_id
+GROUP BY s.full_name
+ORDER BY visits DESC
+LIMIT 1;
+
+-- 12. Books issued more than average times (SUBQUERY)
+SELECT b.title, COUNT(bt.transaction_id) AS total
+FROM books b
+JOIN book_transactions bt ON b.book_id = bt.book_id
+GROUP BY b.title
+HAVING total > (
+    SELECT AVG(cnt)
+    FROM (
+        SELECT COUNT(*) AS cnt
+        FROM book_transactions
+        GROUP BY book_id
+    ) AS avg_table
+);
